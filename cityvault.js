@@ -64,8 +64,11 @@ module.exports = async function startApp(config) {
 
   const app = express();
   // Behind the reverse proxy (Traefik), which terminates TLS: needed for
-  // the Secure cookie below and for req.secure.
-  if (config.trustProxy !== false) app.set('trust proxy', 1);
+  // the Secure cookie below, for req.secure and for the player's address
+  // (rate limits). CITYVAULT_TRUST_PROXY_HOPS is the number of proxies in
+  // front: 1 (Traefik), or 2 with your own web server before Traefik.
+  const hops = parseInt(process.env.CITYVAULT_TRUST_PROXY_HOPS || '1', 10);
+  if (config.trustProxy !== false) app.set('trust proxy', hops > 0 ? hops : 1);
 
   app.use(cookieParser());
   app.use(express.urlencoded({ extended: true }));
