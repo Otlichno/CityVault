@@ -56,7 +56,10 @@ if (['127.0.0.1', 'localhost'].includes(hostOnly) && env.CITYVAULT_DB_LOCAL_HOST
 const db = {
   engine: env.CITYVAULT_DB_ENGINE,
   dbHost: hostOnly || undefined,
-  dbPort: num(env.CITYVAULT_DB_PORT || hostPort),
+  // Without a port, the engine's own: the default config's 1433 is SQL
+  // Server's, so MariaDB without one timed out.
+  dbPort: num(env.CITYVAULT_DB_PORT || hostPort) ||
+          (env.CITYVAULT_DB_ENGINE === 'mariadb' ? 3306 : env.CITYVAULT_DB_ENGINE ? 1433 : undefined),
   dbUser: env.CITYVAULT_DB_USER,
   dbPass: env.CITYVAULT_DB_PASSWORD,
 };
