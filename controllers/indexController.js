@@ -27,51 +27,57 @@ async function showHomePage(req, res) {
     }
   }
 
-  const statsCombined = {
+  // Each widget falls back on its own (empty list, zero counts), so the page
+  // still renders while the game database is unreachable.
+  const emptyStats = {
     totalChars: 0,
     avgLevel: 0,
     avgInfluence: 0,
     archetypeCounts: {},
     originCounts: {},
+    hero50s: 0,
+    villain50s: 0,
+    onlineNow: 0,
     onlineToday: 0,
     onlineMonth: 0
   };
+  const settled = await Promise.allSettled([
+    getRecentlyOnline(),
+    getCharacterBirthdays(),
+    getBadgeSpotlight(),
+    getQuickStats()
+  ]);
+  settled.forEach((r, i) => {
+    if (r.status === 'rejected') {
+      console.error('[Homepage Widget Error]', ['recent', 'birthdays', 'badges', 'stats'][i], r.reason && r.reason.message || r.reason);
+    }
+  });
+  const value = (i) => (settled[i].status === 'fulfilled' ? settled[i].value : undefined);
 
-  try {
-    const [recent, birthdayData, badgeSpotlight] = await Promise.all([
-      getRecentlyOnline(),
-      getCharacterBirthdays(),
-      getBadgeSpotlight()
-    ]);
+  const recent = Array.isArray(value(0)) ? value(0) : [];
+  const birthdayData = value(1) || {};
+  const birthdays = Array.isArray(birthdayData.entries) ? birthdayData.entries : [];
+  const moreBirthdays = Number(birthdayData.extraCount) || 0;
+  const badgeSpotlight = Array.isArray(value(2)) ? value(2) : [];
+  const stats = { ...emptyStats };
+  for (const [k, v] of Object.entries(value(3) || {})) if (v !== null && v !== undefined) stats[k] = v;
+  const minBadges = Number.isInteger(config.minBadges) ? config.minBadges : 500;
 
-    const birthdays = birthdayData.entries;
-    const moreBirthdays = birthdayData.extraCount;
-    const allBirthdays = birthdayData.entries;
+  recent.sort((a, b) => new Date(b.LastActive) - new Date(a.LastActive));
+  birthdays.sort((a, b) => new Date(b.DateCreated) - new Date(a.DateCreated));
+  badgeSpotlight.sort(() => 0.5 - Math.random());
 
-    const statsCombined = await getQuickStats();
-
-    // Limit + sort
-    recent.sort((a, b) => new Date(b.LastActive) - new Date(a.LastActive));
-    birthdays.sort((a, b) => new Date(b.DateCreated) - new Date(a.DateCreated));
-    badgeSpotlight.sort(() => 0.5 - Math.random());
-    minBadges = Number.isInteger(config.minBadges) ? config.minBadges : 500;
-
-    res.render('index', {
-      news,
-      recent: recent.slice(0, 9),
-      birthdays: birthdays.slice(0, 6),
-      allBirthdays,
-      moreBirthdays,
-      stats: statsCombined,
-      badgeSpotlight: badgeSpotlight.slice(0, 6),
-      stringClean,
-      minBadges
-    });
-
-  } catch (err) {
-    console.error('[Homepage Widget Error]', err);
-    res.render('index', { news, recent: [], birthdays: [], stats: {}, badgeSpotlight: [] });
-  }
+  res.render('index', {
+    news,
+    recent: recent.slice(0, 9),
+    birthdays: birthdays.slice(0, 6),
+    allBirthdays: birthdays,
+    moreBirthdays,
+    stats,
+    badgeSpotlight: badgeSpotlight.slice(0, 6),
+    stringClean,
+    minBadges
+  });
 }
 
 
